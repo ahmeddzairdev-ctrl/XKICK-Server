@@ -80,12 +80,6 @@ void IPTokener(char* sOut, const char* sIP)
     }
 }
 
-// ---------------------------------------------------------------------------
-// ExitMessage - clean SIGINT shutdown banner; then exit(0).
-// ---------------------------------------------------------------------------
-void ExitMessage()
-{
-    printf("%s", "\x1b[31m[EXIT SERVER]\x1b[0m\n");
-    LOGOUT_DATABASE("[EXIT SERVER]\n");
-    exit(0);
-}
+// ExitMessage is NOT shared: each server's ELF has its own. The game's
+// (broadcast shutdown notice) lives in game/src/init.cpp; the certify banner
+// version lives in certify/src/init.cpp.

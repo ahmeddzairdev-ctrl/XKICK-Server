@@ -41,7 +41,8 @@ bool  IsCheckSeparateString(const char* sText, const char* sComp, const char* se
 // Copy the first three octets of a dotted IP into sOut ("1.2.3.4" -> "1.2.3").
 void  IPTokener(char* sOut, const char* sIP);
 
-// Clean SIGINT shutdown banner, then exit(0).
-void  ExitMessage();
+// NOTE: ExitMessage is per-server in the original ELFs (the game broadcasts a
+// shutdown chat notice; certify prints a banner and exits). Each server defines
+// its own in its init.cpp - it is deliberately NOT declared here.
 
 #endif // _XKICK_UTIL_H_

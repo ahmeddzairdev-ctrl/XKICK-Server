@@ -11,30 +11,75 @@
 #include <cstdlib>
 
 // Defined in kicks_common util.cpp: clean SIGINT shutdown banner + exit(0).
-extern void ExitMessage();
-
 // AhnHS anti-hack server handle (HackShield.h declares it extern "defined in init.cpp").
 AHNHS_SERVER_HANDLE g_hServer = 0;
 
 // SVN revision shown in the InitLogo banner (XKICK_Game1 CInit::InitLogo @08074212).
 #define GAME_SVN_REVISION 2559
 
+// ---------------------------------------------------------------------------
+// ExitMessage @08074694 - broadcast the operator-shutdown notice to every
+// connected player (CSCSendMessage, cmd 0x1389, chat kind 7, sender "GM").
+// The message text is the original EUC-KR literal from the ELF
+// ("The server has been shut down by the operator."). Does NOT exit: the
+// SignalKill caller falls through to the emergency save afterwards.
+// ---------------------------------------------------------------------------
+void ExitMessage()
+{
+    CSCSendMessage pkt;                                   // cmd CM_SEND_MESSAGE, body 142
+    memset(pkt.m_sFromName, 0, sizeof(pkt.m_sFromName));
+    memset(pkt.m_sMessage, 0, sizeof(pkt.m_sMessage));
+    pkt.m_nPlayerSeq = 0;
+    pkt.m_nResponse  = 0;
+    pkt.m_nChatKind  = 7;                                 // system notice
+    snprintf(pkt.m_sFromName, PLAYER_NAME_SIZE, "%s", "GM");
+    snprintf(pkt.m_sMessage, 121, "%s",
+             "\xbf\xee\xbf\xb5\xc0\xda\xbf\xa1 \xc0\xc7\xc7\xcf\xbf\xa9 "
+             "\xbc\xad\xb9\xf6\xb0\xa1 \xc1\xbe\xb7\xe1\xb5\xc7\xbe\xfa\xbd\xc0\xb4\xcf\xb4\xd9.");
+    SendAll(&pkt, 0);
+}
+
+// ---------------------------------------------------------------------------
+// ExitAllPlayer @0809155c - the emergency save. For every occupied slot in
+// g_PlayerPool: InsertPlayLog + SetLogOutData; if the slot is logged in,
+// UpdatePlayerFields (log on failure) + ClearTodayList. Counts every occupied
+// slot and logs the start/end banners (level 2; the original wrote these to
+// Log/SYSTEM, this tree maps level 2 to Log/OPERATE).
+// ---------------------------------------------------------------------------
+static void ExitAllPlayer()
+{
+    LOGOUT_OPERATE("!!!!! Start emergency save routine !!!!!\n");
+    int nSaved = 0;
+    for (int i = 0; i < MAX_PLAYER_POOL; ++i)             // 0..999
+    {
+        CPlayer* p = &g_PlayerPool[i];
+        if (p->m_nState == 0) continue;                   // slot check @ pool+0
+        g_Sql.InsertPlayLog(p);
+        g_Sql.SetLogOutData(p->m_nMemberSeq);
+        if (p->m_nPlayerSeq > 0)
+        {
+            int nRet = g_Sql.UpdatePlayerFields(p);
+            if (nRet < 0)
+                LOGOUT_OPERATE("Update Error(player:%d, check:%d)\n", p->m_nPlayerSeq, nRet);
+            p->m_cRandomShop.ClearTodayList();
+        }
+        ++nSaved;
+    }
+    LOGOUT_OPERATE("!!!!! End emergency (%d Saved) !!!!!\n", nSaved);
+}
+
 // ---- process-wide fatal/term signal handler ----
 static void SignalKill(int nSigNum)
 {
     static bool bExe = false;
-    if (bExe) return;                 // re-entrancy guard
+    if (bExe) return;                 // re-entrancy guard (_ZZ10SignalKilliE4bExe)
     bExe = true;
-
-    // Bulk-mark this server's players offline in the DB (trio_server=0), matching
-    // XKICK_Game1 SignalKill @08074712 which calls CSql::InitMemberLogin here.
-    g_Sql.InitMemberLogin();
 
     char sName[16];
     memset(sName, 0, sizeof(sName));
     switch (nSigNum)
     {
-        case SIGINT:  snprintf(sName, 10, "%s", "SIGINT"); ExitMessage(); return; // graceful
+        case SIGINT:  snprintf(sName, 10, "%s", "SIGINT"); break;
         case SIGILL:  snprintf(sName, 10, "%s", "SIGILL");  break;
         case SIGABRT: snprintf(sName, 10, "%s", "SIGABRT"); break;
         case SIGFPE:  snprintf(sName, 10, "%s", "SIGFPE");  break;
@@ -43,15 +88,24 @@ static void SignalKill(int nSigNum)
         default:      snprintf(sName, 10, "%d", nSigNum);   break;
     }
 
+    // SIGINT first broadcasts the shutdown notice, then falls through to the
+    // emergency save like every other signal (XKICK_Game1 @08074b0c).
+    if (nSigNum == SIGINT) ExitMessage();
+
+    ExitAllPlayer();                  // emergency save (reconstructed above)
+    g_Sql.InitMemberLogin();          // bulk-mark this server's players offline
+
     _AhnHS_CloseServerHandle(g_hServer);
-    LOGOUT_ERROR("DEATH: %s(pid:%d)\n", sName, (int)
+    // The binary logs DEATH and [EXIT SERVER] at level 3 (Log/PACKET in the
+    // original tree); keep them together here.
+    LOGOUT_PACKET("DEATH: %s(pid:%d)\n", sName, (int)
 #ifdef _WIN32
         _getpid()
 #else
         getpid()
 #endif
     );
-    LOGOUT_OPERATE("[EXIT SERVER] => Abnormal Terminate Process : %s\n", sName);
+    LOGOUT_PACKET("[EXIT SERVER] => Abnormal Terminate Process : %s\n", sName);
 
     if (nSigNum == SIGINT) exit(1);
     abort();

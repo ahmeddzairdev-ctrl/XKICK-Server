@@ -10,8 +10,18 @@
 #include <csignal>
 #include <cstdlib>
 
-// Defined in util.cpp: flushes/persists state on a clean SIGINT shutdown.
-extern void ExitMessage();
+// ---------------------------------------------------------------------------
+// ExitMessage @080568e4 (XKICK_Certify) - SIGINT shutdown: print the GoodBye
+// banner on the console, log "[EXIT SERVER]" at level 2, then exit(0). The
+// game server's ExitMessage is a different function (it broadcasts a chat
+// notice instead); each server owns its own.
+// ---------------------------------------------------------------------------
+static void ExitMessage()
+{
+    printf("%s", "GoodBye\xea\xbd\n\n");
+    LOGOUT_OPERATE("[EXIT SERVER]\n");
+    exit(0);
+}
 
 #define CERTIFY_SVN_REVISION 0x9FF   // 2559
 
