@@ -121,20 +121,34 @@ void SendServer(CServer* /*pServer*/, CHeadPacket* pPacket, int nResult)
 // =============================================================================
 // DISPATCHER FALLBACKS
 // =============================================================================
-void EmptyFunction(CPlayer* /*pPlayer*/, CHeadPacket* pPacket)
+// EmptyFunction @08081bc8 - unregistered TCP command: log and drop (the
+// player stays connected). Null player -> silent. Log line byte-exact.
+void EmptyFunction(CPlayer* pPlayer, CHeadPacket* pPacket)
 {
-    char str[30];
-    memset(str, 0, sizeof(str));
-    GetCommandString(pPacket->m_nCommand, str);
-    LOGOUT_ERROR("unknown command : %s(%d)\n", str, pPacket->m_nCommand);
+    if (pPlayer == 0) return;
+    CLogManager log("player.cpp", 0x14c3, 0, pPlayer,
+                    "WARNING: OID(%d) send unknown TCP protocol(Command:%d)\n",
+                    pPlayer->m_nMemberSeq, pPacket->m_nCommand);
+    log.LogOut();
 }
 
+// HijackingFunction @08081c48 - negative/wrong sequence (replay): send the
+// GameExit reply (reason 2, which also exits the player), record the attempt
+// in tb_game_hack, and log. Null player -> silent.
 void HijackingFunction(CPlayer* pPlayer, CHeadPacket* pPacket)
 {
-    LOGOUT_ERROR("hijacking: negative sequence seq(%d) cmd(%d)\n",
-                 pPacket->m_nSequence, pPacket->m_nCommand);
-    if (pPlayer != 0)
-        pPlayer->ExitPlayer();
+    if (pPlayer == 0) return;
+
+    CCSGameExit pkt;
+    pkt.m_nReason = 2;
+    PacketGameExit(pPlayer, &pkt);              // replies CSCGameExit + ExitPlayer
+
+    g_Sql.InsertHackUser(pPlayer, pPacket->m_nCommand, 1);
+
+    CLogManager log("player.cpp", 0x14ce, 0, pPlayer,
+                    "Packet Hijacking Detected!!  WHO(%d)  COMMAND(%d) ",
+                    pPlayer->m_nMemberSeq, pPacket->m_nCommand);
+    log.LogOut();
 }
 
 // =============================================================================
@@ -397,10 +411,14 @@ void PacketSaveSpeed(CPlayer* /*pPlayer*/, CHeadPacket* /*pPacket*/)
 }
 
 // ProcessCommand @0807d1de - GM chat commands (#DELROOM #EXIT #HELP #HOST #INIT #OUT
-// #RELOADTABLE #TEST and $PING in the binary).  NOT reconstructed: several of them shut
-// the server down or shell out, so they are left for an explicit decision.  Returning -2
-// is the binary's own "unknown command" result, which keeps the message from being
-// broadcast as chat exactly like the original does for GM accounts.
+// #RELOADTABLE #TEST and $PING in the binary).  NOT reconstructed, deliberately:
+// audited against the ELF, #RELOADTABLE shells out via popen() to
+// /home/kicks/football/Table/loadtable.%s%s and #EXIT stops the server, so a
+// faithful rebuild would embed a command-execution path. Kept deferred by
+// owner decision; returning -2 is the binary's own "unknown command" result,
+// which keeps the message from being broadcast as chat exactly like the
+// original does for GM accounts. Live-verified fail-safe: every command gets
+// "Unknown Command! (-2)", no state change, server stays up.
 static int ProcessCommand(CPlayer* /*pPlayer*/, char* /*sCommand*/)
 {
     return -2;
