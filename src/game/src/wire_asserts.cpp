@@ -17,6 +17,9 @@ static_assert(offsetof(CCSCreateRoom, m_nPointCode)    == 0x45, "CCSCreateRoom.m
 static_assert(offsetof(CCSCreateRoom, m_nAwayPosition) == 0x56, "CCSCreateRoom.m_nAwayPosition");
 static_assert(offsetof(CGMRoomInfo,   m_nPointCode)    == 0x53, "CGMRoomInfo.m_nPointCode");
 static_assert(offsetof(CGMRoomInfo,   m_nMaxCount)     == 0x58, "CGMRoomInfo.m_nMaxCount");
+// CSCRoomTool: body 0x44A fixed by the ELF ctor (no count byte; rows @body+90).
+static_assert(sizeof(CSCRoomTool)    == 12 + 0x44a, "CSCRoomTool wire size != 1110");
+static_assert(offsetof(CSCRoomTool,  m_cAthlete)       == 0x66, "CSCRoomTool.m_cAthlete");
 // Item-mix request + table (5e fills), verified vs XKICK_Game1.
 static_assert(sizeof(CCSMixItem1)   == 41,  "CCSMixItem1 wire size != 41");
 static_assert(sizeof(CItemMixTable) == 116, "CItemMixTable size != 116");

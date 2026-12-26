@@ -373,13 +373,15 @@ static_assert(offsetof(CGMAthleteInfo, m_nRelay)       == 0x1e, "CGMAthleteInfo.
 static_assert(offsetof(CGMAthleteInfo, m_nOperation)   == 0x1f, "CGMAthleteInfo.m_nOperation @0x1f");
 static_assert(offsetof(CGMAthleteInfo, m_cAddress)     == 0x20, "CGMAthleteInfo.m_cAddress @0x20");
 
+// Body 0x44A (1098): resp(1) + CGMRoomInfo(89) + 18 athlete rows (56 each).
+// There is NO count byte -- PacketRoomTool @0807eab2 never stores one (the
+// count variable only bounds the loop); rows start at body+90 (pkt+0x66).
 class CSCRoomTool : public CHeadPacket
 { public:
     char           m_nResponse;          // +0x0c
     CGMRoomInfo    m_cRoomInfo;          // +0x0d  (89)
-    char           m_nCount;            // +0x66
-    CGMAthleteInfo m_cAthlete[18];      // +0x67  (18 * 56 = 1008)
-    CSCRoomTool() : CHeadPacket(CM_ROOM_TOOL) { m_nBodySize = 1 + 89 + 1 + 18 * 56; }
+    CGMAthleteInfo m_cAthlete[18];      // +0x66  (18 * 56 = 1008)
+    CSCRoomTool() : CHeadPacket(CM_ROOM_TOOL) { m_nBodySize = 0x44a; }
 };
 
 // =============================================================================

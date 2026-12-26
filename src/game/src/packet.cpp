@@ -772,98 +772,184 @@ void PacketWeeklyRanking(CPlayer* pPlayer, CHeadPacket* pPacket)
 // SPINE HANDLERS - admin tools
 // =============================================================================
 
+// GM gate for the operator tools. DEVIATION (documented): the original ELF
+// performs NO authorization check here -- any connected client could invoke
+// these sub-ops. This rebuild requires the in-game operator flag
+// (m_nOperation == 3, the host/GM mode forced for ghost-host accounts at
+// login). Unauthorized callers get the standard -1 reply and nothing runs.
+static bool OpToolAuthorized(CPlayer* pPlayer)
+{
+    return pPlayer != 0 && pPlayer->m_nOperation == 3;
+}
+
+static CPlayer* OpToolByName(CPlayer* pPlayer, const char* sText)
+{
+    char sName[PLAYER_NAME_SIZE];
+    snprintf(sName, sizeof(sName), "%s", sText);   // EOF: ELF copies with 0xf
+    (void)pPlayer;
+    return GetPlayerPointerPc(sName);
+}
+
 // PacketOperationTool @0807e3be - GM operations dispatched on m_nSubOp.
+// Jump table @0x80be3ec maps subops 1..10; 0 and >10 take the error reply
+// (resp 0xff). Successful sub-ops send NO reply (the ELF jumps straight to
+// ret); the client's recv handler FUN_004ccf20 only reacts to resp != 0.
 void PacketOperationTool(CPlayer* pPlayer, CHeadPacket* pPacket)
 {
+    if (pPlayer == 0 || pPacket == 0) return;
     CCSOperationTool* pIn = (CCSOperationTool*)pPacket;
     CSCOperationTool  cOut;
-    cOut.m_nResponse = 0;
+
+    // error reply (resp -1 == 0xff), as in the ELF's 0x807ea91 path
+    #define OPTOOL_FAIL() do { cOut.m_nResponse = (char)0xff; SendPlayer(pPlayer, &cOut, -1); return; } while (0)
+
+    if (!OpToolAuthorized(pPlayer)) OPTOOL_FAIL();
 
     switch (pIn->m_nSubOp)
     {
-    case 1:   // broadcast text
+    case 1:   // broadcast text up the STS uplink
         PutSendBroadcast(pIn->m_sText);
-        break;
-    case 2:   // notice to all
+        return;
+    case 2:   // notice to all (kind 7, sender "GM" -- ELF literal @0x80be3e8)
     {
         CSCSendMessage cMsg;
-        cMsg.m_nChatKind = 7;
+        cMsg.m_nPlayerSeq = 0;
+        cMsg.m_nResponse  = 0;
+        cMsg.m_nChatKind  = 7;
         memset(cMsg.m_sFromName, 0, PLAYER_NAME_SIZE);
-        StrCopyN(cMsg.m_sFromName, "operator", PLAYER_NAME_SIZE - 1);
-        memset(cMsg.m_sMessage, 0, MESSAGE_SIZE);
-        StrCopyN(cMsg.m_sMessage, pIn->m_sText, MESSAGE_SIZE - 1);
+        snprintf(cMsg.m_sFromName, PLAYER_NAME_SIZE, "%s", "GM");
+        memset(cMsg.m_sMessage, 0, sizeof(cMsg.m_sMessage));
+        snprintf(cMsg.m_sMessage, sizeof(cMsg.m_sMessage), "%s", pIn->m_sText);
         SendAll(&cMsg, 0);
-        break;
-    }
-    case 3:
-        break;
-    case 4:   // kick all in room
-    {
-        CRoom* pRoom = GetRoomPointer(pIn->m_nArg);
-        if (pRoom) { pRoom->KickAll(); pRoom->DeleteRoom(); }
-        break;
-    }
-    case 5:   // kick user
-    {
-        CPlayer* pTo = GetPlayerPointerPc(pIn->m_sText);
-        if (pTo) PacketLeaveRoom(pTo, 2);
-        break;
-    }
-    case 6:   // force-master
-    {
-        CPlayer* pTo = GetPlayerPointerPc(pIn->m_sText);
-        if (pTo && pTo->m_pRoom) PacketChangeJang(pTo->m_pRoom);
-        break;
-    }
-    case 7:   // force-out
-    {
-        CPlayer* pTo = GetPlayerPointerPc(pIn->m_sText);
-        if (pTo) { CCSForceOut pkt; pkt.m_nPlayerSeq = pTo->m_nPlayerSeq; PacketForceOut(pTo, &pkt); }
-        break;
-    }
-    case 8:   // disconnect + save
-    {
-        CPlayer* pTo = GetPlayerPointerPc(pIn->m_sText);
-        if (pTo) { g_Sql.UpdateStateField(pTo); CCSGameExit pkt; pkt.m_nReason = 2; PacketGameExit(pTo, &pkt); }
-        break;
-    }
-    case 9:   // shutup
-    {
-        CPlayer* pTo = GetPlayerPointerPc(pIn->m_sText);
-        if (pTo) g_Sql.UpdateShutupField(pTo, pIn->m_nArg);
-        break;
-    }
-    case 10:  // disconnect (no save)
-    {
-        CPlayer* pTo = GetPlayerPointerPc(pIn->m_sText);
-        if (pTo) { CCSGameExit pkt; pkt.m_nReason = 2; PacketGameExit(pTo, &pkt); }
-        break;
-    }
-    default:
-        cOut.m_nResponse = (char)0xff;
-        SendPlayer(pPlayer, &cOut, -1);
         return;
     }
-    SendPlayer(pPlayer, &cOut, 0);
+    case 3:   // reserved no-op in the ELF (jump table -> ret)
+        return;
+    case 4:   // kick everyone out of a room, then delete the room
+    {
+        if (pIn->m_nArg <= 0) OPTOOL_FAIL();
+        CRoom* pRoom = GetRoomPointer(pIn->m_nArg);
+        if (pRoom == 0) OPTOOL_FAIL();
+        pRoom->KickAll();
+        pRoom->DeleteRoom();
+        return;
+    }
+    case 5:   // kick one user out of a room
+    {
+        if (pIn->m_nArg <= 0) OPTOOL_FAIL();
+        CRoom* pRoom = GetRoomPointer(pIn->m_nArg);
+        if (pRoom == 0) OPTOOL_FAIL();
+
+        CPlayer* pTo = OpToolByName(pPlayer, pIn->m_sText);
+        if (pTo == 0)
+        {
+            // ELF fallback: scan the room's member lists for a name match
+            // (covers a player missing from the name hash). Ours registers
+            // every login in the hash, so this is a safety net only.
+            for (size_t g = 0; g < pRoom->m_vTotalList.size() && pTo == 0; ++g)
+            {
+                std::vector<int>* v = pRoom->m_vTotalList[g];
+                for (size_t i = 0; i < v->size(); ++i)
+                {
+                    CPlayer* q = GetPlayerPointer((*v)[i]);
+                    if (q && strncmp(q->m_sName, pIn->m_sText, PLAYER_NAME_SIZE) == 0)
+                    {
+                        pTo = q;
+                        break;
+                    }
+                }
+            }
+            if (pTo == 0) return;   // ELF: silent (no reply)
+        }
+        if (pTo->m_pRoom == pRoom)
+            PacketLeaveRoom(pTo, 2);
+        else
+            pRoom->DeletePlayerRoom(pTo);
+        return;
+    }
+    case 6:   // force jang (room master) for a user in the room
+    {
+        if (pIn->m_nArg <= 0) OPTOOL_FAIL();
+        CRoom* pRoom = GetRoomPointer(pIn->m_nArg);
+        if (pRoom == 0) OPTOOL_FAIL();
+        CPlayer* pTo = OpToolByName(pPlayer, pIn->m_sText);
+        if (pTo == 0) OPTOOL_FAIL();
+        if (pTo->m_pRoom != pRoom) OPTOOL_FAIL();
+        if (pTo->m_nTeam == 1)
+            pRoom->m_nHomeJangSeq = pTo->m_nPlayerSeq;
+        else if (pTo->m_nTeam == 2)
+            pRoom->m_nAwayJangSeq = pTo->m_nPlayerSeq;
+        else
+            OPTOOL_FAIL();
+        pRoom->m_nRoomJangTeam = pTo->m_nTeam;
+        PacketChangeJang(pRoom);
+        return;
+    }
+    case 7:   // force-out (self-target rejected, as in the ELF)
+    {
+        CPlayer* pTo = OpToolByName(pPlayer, pIn->m_sText);
+        if (pTo == 0 || pTo == pPlayer) OPTOOL_FAIL();
+        CCSForceOut pkt; pkt.m_nPlayerSeq = pTo->m_nPlayerSeq;
+        PacketForceOut(pTo, &pkt);
+        return;
+    }
+    case 8:   // disconnect + save (self-target rejected)
+    {
+        CPlayer* pTo = OpToolByName(pPlayer, pIn->m_sText);
+        if (pTo == 0 || pTo == pPlayer) OPTOOL_FAIL();
+        g_Sql.UpdateStateField(pTo);
+        CCSGameExit pkt; pkt.m_nReason = 2;
+        PacketGameExit(pTo, &pkt);
+        return;
+    }
+    case 9:   // shutup (no self-check in the ELF)
+    {
+        CPlayer* pTo = OpToolByName(pPlayer, pIn->m_sText);
+        if (pTo == 0) OPTOOL_FAIL();
+        g_Sql.UpdateShutupField(pTo, pIn->m_nArg);
+        return;
+    }
+    case 10:  // disconnect, no save (self-target rejected)
+    {
+        CPlayer* pTo = OpToolByName(pPlayer, pIn->m_sText);
+        if (pTo == 0 || pTo == pPlayer) OPTOOL_FAIL();
+        CCSGameExit pkt; pkt.m_nReason = 2;
+        PacketGameExit(pTo, &pkt);
+        return;
+    }
+    default:  // subop 0, negative, or > 10
+        OPTOOL_FAIL();
+    }
+    #undef OPTOOL_FAIL
 }
 
 // PacketRoomTool @0807eab2 - GM room snapshot + athlete rows.
+// ELF: roomseq <= 0 or room not found -> returns WITHOUT sending anything.
+// Same m_nOperation==3 gate as PacketOperationTool (documented deviation);
+// unauthorized callers get resp=1, which the client's recv handler
+// (FUN_004ccf90) turns into a popup.
 void PacketRoomTool(CPlayer* pPlayer, CHeadPacket* pPacket)
 {
-    int nRoomSeq = ((CCSRoomTool*)pPacket)->m_nRoomSeq;
+    if (pPlayer == 0 || pPacket == 0) return;
     CSCRoomTool cOut;
-    cOut.m_nResponse = 0;
-    cOut.m_nCount    = 0;
+    // zero the BODY only (the ctor already set cmd/bodySize in the header)
+    memset((char*)&cOut + sizeof(CHeadPacket), 0, sizeof(cOut) - sizeof(CHeadPacket));
 
-    if (nRoomSeq > 0)
+    if (!OpToolAuthorized(pPlayer))
     {
-        CRoom* pRoom = GetRoomPointer(nRoomSeq);
-        if (pRoom)
-        {
-            pRoom->GetRoomInfo(&cOut.m_cRoomInfo);
-            cOut.m_nCount = (char)pRoom->GetAthleteList(cOut.m_cAthlete, 18);
-        }
+        cOut.m_nResponse = 1;
+        SendPlayer(pPlayer, &cOut, 1);
+        return;
     }
+
+    int nRoomSeq = ((CCSRoomTool*)pPacket)->m_nRoomSeq;
+    if (nRoomSeq <= 0) return;                 // ELF: silent
+    CRoom* pRoom = GetRoomPointer(nRoomSeq);
+    if (pRoom == 0) return;                    // ELF: silent
+
+    cOut.m_nResponse = 0;
+    pRoom->GetRoomInfo(&cOut.m_cRoomInfo);
+    pRoom->GetAthleteList(cOut.m_cAthlete, 18);   // no count byte on the wire (see GameProtocol.h)
     SendPlayer(pPlayer, &cOut, 0);
 }
 
