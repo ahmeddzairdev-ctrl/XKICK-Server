@@ -127,7 +127,10 @@ static_assert(sizeof(CSCPostItem) == 429, "CSCPostItem wire size != 429");
 static_assert(sizeof(CSCUpdateOption) == 425, "CSCUpdateOption wire size != 425");
 static_assert(sizeof(CSCRewardItem) == 50, "CSCRewardItem wire size != 50");
 static_assert(sizeof(CSCBuyRandomitem) == 99, "CSCBuyRandomitem wire size != 99");
-static_assert(sizeof(CSCRandomshopitemList) == 1203, "CSCRandomshopitemList wire size != 1203");
+// ELF game1 size is 1203 (body 0x4a7); the LIVE client parses a +4-shifted
+// revision (countdown int after the response byte, count@body+5, rows@body+11,
+// body 0x4ab -> 1207). See GameProtocolItem.h / FUN_004cb290 in the decompile.
+static_assert(sizeof(CSCRandomshopitemList) == 1207, "CSCRandomshopitemList wire size != 1207 (live-client revision)");
 static_assert(sizeof(CSCEnchantItem) == 29, "CSCEnchantItem wire size != 29");
 static_assert(sizeof(CSCRefreshShop) == 29, "CSCRefreshShop wire size != 29");
 static_assert(sizeof(CSCGiftList) == 1547, "CSCGiftList wire size != 1547");

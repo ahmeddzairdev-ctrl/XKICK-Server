@@ -464,18 +464,29 @@ class CSCBuyRandomitem : public CHeadPacket
     CSCBuyRandomitem() : CHeadPacket(CM_BUY_RANDOMITEM) { m_nBodySize = 0x57; }
 };
 // RANDOM SHOP ITEM LIST (PacketRandomshopitemList @0808121e; CRandomShop::GetItemList
-//   @0804afee). cmd 0x0C27, body 0x4a7. response, count(short), 4 reserved bytes,
-//   then up to 32 CItemRow (0x25) offers. Body sized fixed by the ctor.
+//   @0804afee). cmd 0x0C27.
+//
+//   [CLIENT-COMPAT, verified against the live client] The game1 ELF's reply is
+//   [resp][count short][pad 4][32 rows] = body 0x4a7 (count@body+1, rows@body+7).
+//   The live client's recv handler (XKick.exe.c FUN_004cb290) parses a NEWER
+//   layout, everything but the response byte shifted +4:
+//     resp@body+0, int@body+1, count(short)@body+5, rows@body+11 -> body 0x4ab.
+//   The int@body+1 is stored to a client global that is later turned into
+//   timeGetTime() + X*1000 and fires a shop refresh when it expires: it is the
+//   shop-reset countdown in SECONDS. GetItemList fills it with the seconds
+//   remaining until local midnight, matching this tree's DAY()-based reset.
+//   (Same class of revision difference as the 0xC6D card-mix alias.)
 #ifndef CM_RANDOMSHOPITEM_LIST
 #define CM_RANDOMSHOPITEM_LIST 0x0C27
 #endif
 class CSCRandomshopitemList : public CHeadPacket
 { public:
     char     m_nResponse;     // +0x0c
-    short    m_nCount;        // +0x0d
-    char     m_nReserved[4];  // +0x0f
-    CItemRow m_cItem[32];     // +0x13  (32 * 0x25 = 0x4a0) -> body 0x4a7
-    CSCRandomshopitemList() : CHeadPacket(CM_RANDOMSHOPITEM_LIST) { m_nBodySize = 0x4a7; }
+    int      m_nResetTime;   // +0x0d  seconds until the daily shop reset
+    short    m_nCount;       // +0x11
+    int      m_nReserved;    // +0x13
+    CItemRow m_cItem[32];    // +0x17  (32 * 0x25 = 0x4a0) -> body 0x4ab
+    CSCRandomshopitemList() : CHeadPacket(CM_RANDOMSHOPITEM_LIST) { m_nBodySize = 0x4ab; }
 };
 
 class CCSRefreshShop : public CHeadPacket

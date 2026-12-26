@@ -189,9 +189,9 @@ public:
     CItemTable* GetItemTable(int nCode);        // CLoad::GetItemTable @0805a8d2
     void        LoadItemTable();                // build m_mItemTable from the CSV
 
-    // ---- random-shop typed tables (CLoad random generators). The portable CLoad
-    //      does not yet pin these typed maps, so they currently return 0 (the daily
-    //      random shop generates an empty offer list -- links + runs safely). ----
+    // ---- random-shop typed tables (CLoad random generators, all reconstructed).
+    //      GetRandomItemTable returns 0 for gender not in {1,2}, as does the ELF
+    //      (@08055ad2) -- a gender-0 (unfinished) character gets no offers. ----
     CItemTable*    GetRandomItemTable(int nEquipType, int nGender, int nRand); // @08055ad2
 
     // ---- random-option table (fully reconstructed: Table_Option.csv) ----

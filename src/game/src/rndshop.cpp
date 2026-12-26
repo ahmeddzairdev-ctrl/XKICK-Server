@@ -12,11 +12,12 @@
 // lives in the player's m_nTodayBit (+0x540); the RNG seed source is m_nTodaySeed
 // (+0x53c).
 //
-// NOTE (faithful degradation): the binary generates offers from typed random
-// tables inside CLoad (Item/Option/Situation/Enchant maps) whose internal layout
-// is not yet pinned in the portable rebuild. CLoad::GetRandom*Table/GetEnchantTable
-// currently return 0, so CreateItem/EnchantItem early-out and the daily shop is an
-// empty offer list -- everything links and runs safely. The control flow is exact.
+// NOTE (offer generation): the typed weighted tables (CLoad item/option/situation/
+// enchant maps) are reconstructed and live. GetRandomItemTable returns NULL for a
+// player whose gender is neither 1 nor 2 -- exactly like the ELF @08055ad2 -- so a
+// gender-0 character (i.e. one never finished character creation) legitimately
+// gets an empty offer list on both the original and this build. The wire layout
+// of the LIST reply follows the LIVE client (see GameProtocolItem.h).
 // =============================================================================
 #include "Main.h"
 #include "GameProtocolItem.h"
@@ -230,6 +231,16 @@ int CRandomShop::GetItemList(CSCRandomshopitemList* pOut)
 {
     int n = 0;
     CreateShop();
+
+    // Reset countdown (live-client layout, see GameProtocolItem.h): seconds
+    // until local midnight -- the same DAY()-based rollover that triggers
+    // ChangeTodayShop at login.
+    time_t t; time(&t);
+    std::tm now = LocalTime(t);
+    int nSecToday    = now.tm_hour * 3600 + now.tm_min * 60 + now.tm_sec;
+    pOut->m_nResetTime = 86400 - nSecToday;
+    pOut->m_nReserved   = 0;
+
     for (size_t i = 0; i < m_vTodayList.size() && n < 32; ++i) {
         CItem* it = m_vTodayList[i];
         if (it == 0) continue;
