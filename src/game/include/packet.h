@@ -65,6 +65,7 @@ CPlayer* GetPlayerPointer(int nSeq);        // g_PlayerHash lookup
 
 // ---- login / lobby / session (SPINE) ----
 void PacketGameLogin       (CPlayer*, CHeadPacket*);   // 0x07D0  @08074d20  [SPINE]
+void PacketPitIn           (CPlayer*, CHeadPacket*);   // 0x096D  older ELFs   [SPINE]
 void PacketGameExit        (CPlayer*, CHeadPacket*);   // 0x07D1            [SPINE]
 void PacketUDPConfirm      (CPlayer*, CHeadPacket*);   // 0x07D2            [SPINE]
 void PacketNoticeList      (CPlayer*, CHeadPacket*);   // 0x07D3            [SPINE]
@@ -177,6 +178,7 @@ void PacketShopSkillList   (CPlayer*, CHeadPacket*);   // 0x0C80   owner: skill
 void PacketEquipSkill      (CPlayer*, CHeadPacket*);   // 0x0C82   owner: skill
 void PacketDivestSkill     (CPlayer*, CHeadPacket*);   // 0x0C83   owner: skill
 void PacketBuySkill        (CPlayer*, CHeadPacket*);   // 0x0C84   owner: skill
+void PacketUpgradeSkill    (CPlayer*, CHeadPacket*);   // 0x0C85   owner: skill (older ELFs)
 void PacketSkillSlot       (CPlayer*, CHeadPacket*);   // 0x1217   owner: skill
 
 // ---- ceremony shop (owner: ceremony) ----

@@ -144,6 +144,9 @@ void CProcess::InitFunction()
     m_mTCPFunctionHash[0xe75]  = PacketMixItem1;
     m_mTCPFunctionHash[0xe76]  = PacketMixItem2;
     m_mTCPFunctionHash[0xe7f]  = PacketMixCard1;
+    m_mTCPFunctionHash[0xc6d]  = PacketMixCard1;   // client-revision alias (see card.cpp)
+    m_mTCPFunctionHash[0x96d]  = PacketPitIn;      // older-ELF handlers, still sent by the live client
+    m_mTCPFunctionHash[0xc85]  = PacketUpgradeSkill;
     m_mTCPFunctionHash[0xe80]  = PacketMixCard2;
     m_mTCPFunctionHash[0x90c]  = PacketBuddyInfo;
     m_mTCPFunctionHash[0x96b]  = PacketGoalinTcp;

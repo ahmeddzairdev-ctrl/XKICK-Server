@@ -269,6 +269,28 @@ CREATE TABLE `tb_game_rank_26_02`  (
 ) ENGINE = InnoDB CHARACTER SET = cp1256 COLLATE = cp1256_general_ci ROW_FORMAT = Dynamic;
 
 -- ----------------------------
+-- Table structure for tb_game_rank_26_03
+-- ----------------------------
+DROP TABLE IF EXISTS `tb_game_rank_26_03`;
+CREATE TABLE `tb_game_rank_26_03`  (
+  `player_seq` int NOT NULL,
+  `rank_code` int NOT NULL,
+  `rank_num` int NULL DEFAULT 0,
+  PRIMARY KEY (`player_seq`, `rank_code`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = cp1256 COLLATE = cp1256_general_ci ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Table structure for tb_game_rank_26_04
+-- ----------------------------
+DROP TABLE IF EXISTS `tb_game_rank_26_04`;
+CREATE TABLE `tb_game_rank_26_04`  (
+  `player_seq` int NOT NULL,
+  `rank_code` int NOT NULL,
+  `rank_num` int NULL DEFAULT 0,
+  PRIMARY KEY (`player_seq`, `rank_code`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = cp1256 COLLATE = cp1256_general_ci ROW_FORMAT = Dynamic;
+
+-- ----------------------------
 -- Table structure for tb_game_ranking
 -- ----------------------------
 DROP TABLE IF EXISTS `tb_game_ranking`;

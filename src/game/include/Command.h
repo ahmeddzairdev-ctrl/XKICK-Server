@@ -44,7 +44,7 @@
 #define CM_AUTOPILOT_MODE      0x0968   // 2408
 #define CM_GOALIN_TCP          0x096B   // 2411
 #define CM_SWITCH_VALUE        0x096C   // 2412
-#define CM_PIT_IN              0x096D   // 2413
+// CM_PIT_IN 0x096D is defined in common Protocol.h (shared with Certify).
 
 // ---- team-position / mention ----
 

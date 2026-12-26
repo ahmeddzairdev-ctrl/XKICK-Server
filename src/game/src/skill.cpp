@@ -156,6 +156,48 @@ int CPlayer_DivestSkill(CPlayer* pPlayer, int nSkillSeq)
     return (nSkillSeq != 0) ? -2 : 0;
 }
 
+// PacketUpgradeSkill - spend one skill point to raise a skill's level
+// (0x0C85). Recovered from the older game ELFs (Backup/XKICK_Game
+// PacketUpgradeSkill @08079ef2), where game1 dropped the registration but
+// the live client still sends it from SKILL_UP. Error precedence matches
+// the binary: no skill points (-11), skill not owned (-12), level > 2 (-13).
+void PacketUpgradeSkill(CPlayer* pPlayer, CHeadPacket* pPacket)
+{
+    CSCUpgradeSkill sc;
+    if (pPlayer == 0 || pPacket == 0) return;
+
+    int nSkillSeq = ((CCSUpgradeSkill*)pPacket)->m_nSkillSeq;
+    CSkill* pSkill = CPlayer_GetSkillPointer(pPlayer, nSkillSeq);
+
+    char nResult;
+    if (pPlayer->m_cLevel.m_nSkill <= 0)
+    {
+        nResult = (char)0xf5;               // -11: no skill points
+    }
+    else if (pSkill == 0)
+    {
+        nResult = (char)0xf4;               // -12: skill not owned
+    }
+    else if (pSkill->m_nLevel > 2)
+    {
+        nResult = (char)0xf3;               // -13: already above max level
+    }
+    else
+    {
+        pSkill->m_nLevel++;
+        pPlayer->m_cLevel.m_nSkill--;
+        pSkill->m_nState = 2;               // dirty (persisted by the skill flush)
+
+        sc.m_nLevel      = pSkill->m_nLevel;
+        sc.m_nSkillSeq   = nSkillSeq;
+        sc.m_nSkillPoint = (int)pPlayer->m_cLevel.m_nSkill;
+        nResult = 0;
+        g_Sql.UpdateLevelField(pPlayer);
+    }
+    sc.m_nResponse = nResult;
+    SendPlayer(pPlayer, &sc, (int)nResult);
+}
+
 // CPlayer::GetShopSkillTotalPage @0808e090 : #pages (6/page) of buyable skills that
 // match the position filter.
 static int CPlayer_GetShopSkillTotalPage(int nPosition)

@@ -72,6 +72,7 @@
 #define CM_GAME_RESULT			2405
 #define	CM_GAME_END				2406
 #define CM_LEVEL_UP				2407
+#define CM_PIT_IN				2413	// 0x096D (older ELFs; dropped from game1)
 
 #define CM_CHANGE_TEAM			2501
 #define CM_CHANGE_POSITION		2502
@@ -95,6 +96,7 @@
 #define CM_EQUIP_SKILL			3202
 #define CM_DIVEST_SKILL			3203
 #define CM_BUY_SKILL			3204
+#define CM_UPGRADE_SKILL		3205	// 0x0C85 (older ELFs; dropped from game1)
 
 #define CM_SHOPTRAINING_LIST	3300
 #define CM_UPDATE_TRAINING		3301
@@ -1058,6 +1060,43 @@ class CSCLevelUp: public CHeadPacket
 	CMoney				m_cMoney;
 	CLevel				m_cLevel;
 	CFaculty			m_cBaseFaculty;
+};
+//////////////////////////////////////////////////////////////////////////
+// CM_PIT_IN (0x096D) - pit-in state toggle. Present in the two older game
+// ELFs (PacketPitIn), dropped from game1's table; the live client still
+// sends it from inventory popups. Body: target seq + state byte + kind byte
+// (kind 1 = address one player, else broadcast to the room).
+class CCSPitIn: public CHeadPacket
+{ public:
+	int					m_nPlayerSeq;
+	char				m_nState;
+	char				m_nKind;
+};
+
+class CSCPitIn: public CHeadPacket
+{ public:
+	CSCPitIn() : CHeadPacket(CM_PIT_IN) { m_nBodySize = 7; }
+	char				m_nResponse;
+	int					m_nPlayerSeq;
+	char				m_nState;
+	char				m_nKind;
+};
+//////////////////////////////////////////////////////////////////////////
+// CM_UPGRADE_SKILL (0x0C85) - spend one skill point to raise a skill level.
+// Present in the two older game ELFs (PacketUpgradeSkill), dropped from
+// game1's table; the live client still sends it from SKILL_UP.
+class CCSUpgradeSkill: public CHeadPacket
+{ public:
+	int					m_nSkillSeq;
+};
+
+class CSCUpgradeSkill: public CHeadPacket
+{ public:
+	CSCUpgradeSkill() : CHeadPacket(CM_UPGRADE_SKILL) { m_nBodySize = 10; }
+	char				m_nResponse;
+	char				m_nLevel;
+	int					m_nSkillSeq;
+	int					m_nSkillPoint;
 };
 //////////////////////////////////////////////////////////////////////////
 class CCSChangeTeam : public CHeadPacket

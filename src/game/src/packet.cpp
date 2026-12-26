@@ -183,6 +183,39 @@ void PacketGameLogin(CPlayer* pPlayer, CHeadPacket* pPacket)
     SendPlayer(pPlayer, &cOut, -1);
 }
 
+// PacketPitIn - pit-in state toggle (0x096D). Recovered from the older game
+// ELFs (Backup/XKICK_Game PacketPitIn @0807c110), where game1 dropped the
+// registration but the live client still sends it from inventory popups.
+// kind==1 addresses one player by seq (reply to that player only); otherwise
+// the state is set on the sender and broadcast to the room.
+void PacketPitIn(CPlayer* pPlayer, CHeadPacket* pPacket)
+{
+    CSCPitIn sc;
+    if (pPlayer == 0 || pPacket == 0) return;
+
+    CCSPitIn* pIn = (CCSPitIn*)pPacket;
+    int nResult = 0;
+    CPlayer* pTarget = (pIn->m_nKind == 1) ? GetPlayerPointer(pIn->m_nPlayerSeq) : pPlayer;
+
+    if (pTarget == 0)
+    {
+        nResult = -1;
+    }
+    else
+    {
+        pTarget->m_bIsPitIn     = (pIn->m_nState != 0);
+        sc.m_nPlayerSeq         = pIn->m_nPlayerSeq;
+        sc.m_nState             = pIn->m_nState;
+        sc.m_nKind              = pIn->m_nKind;
+    }
+    sc.m_nResponse = (char)nResult;
+
+    if (pIn->m_nKind == 1)
+        SendPlayer(pTarget, &sc, nResult);          // null-safe in this port
+    else if (pPlayer->m_pRoom != 0)
+        SendRoom(pPlayer->m_pRoom, &sc, nResult);   // ELF passes m_pRoom unguarded
+}
+
 // PacketGameExit @08074f70
 void PacketGameExit(CPlayer* pPlayer, CHeadPacket* pPacket)
 {

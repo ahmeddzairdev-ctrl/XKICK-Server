@@ -338,6 +338,10 @@ void PacketMixCard1(CPlayer* pPlayer, CHeadPacket* pPacket)
     CSCMixCard1 sc;
     if (pPlayer == 0 || pPacket == 0)
         return;
+    // Client-revision alias: the live client sends card-mix as 0xC6D (same
+    // 49-byte request, same 24-byte reply) and registers its reply handler
+    // on 0xC6D, so echo the request opcode instead of the ELF's 0xE7F.
+    sc.m_nCommand = pPacket->m_nCommand;
     int nRet = CPlayer_MixCard(pPlayer, (CCSMixCard1*)pPacket, sc.m_cCardInfo);
     if (nRet == 0)
     {
