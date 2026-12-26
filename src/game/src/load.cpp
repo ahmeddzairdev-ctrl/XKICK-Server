@@ -59,6 +59,7 @@ bool CLoad::InitLoad()
     m_hAICostume   = OpenTable("Table_AI_Costume.csv");
 
     LoadItemTable();      // parse Table_Item.csv into the code->CItemTable* map
+    LoadLevelTable();     // parse Table_Level.csv into the level->CLevelTable* map
     LoadEnchantTable();   // parse Table_Enchant.csv into the enchant-cost map
     LoadSituationTable(); // parse Table_Situation.csv into the weighted-ratio map
     LoadOptionTable();    // parse Table_Option.csv into the per-grade/equip maps
@@ -216,6 +217,46 @@ CEnchantTable* CLoad::GetEnchantTable(int nType, int nLimit)
         if (t && t->m_nLimit == nBand && t->m_nEnchantType == (char)nType) return t;
     }
     return 0;
+}
+
+// -----------------------------------------------------------------------------
+// CLoad::LoadLevelTable @0804f3f8 - parse Table_Level.csv (columns Level,
+// TargetEXP, NeedEXP, Zone) into m_mLevelTable, keyed by the sign-extended
+// Level byte (the binary's map key). TargetEXP is cumulative.
+// -----------------------------------------------------------------------------
+void CLoad::LoadLevelTable()
+{
+    for (std::map<int, CLevelTable*>::iterator it = m_mLevelTable.begin(); it != m_mLevelTable.end(); ++it)
+        delete it->second;
+    m_mLevelTable.clear();
+
+    int h = Table_FindTable("Table_Level.csv");   // base Table dir (bare name, like the binary)
+    if (h == 0 || h == -1) return;
+
+    for (int i = 0; ; ++i)
+    {
+        tvar_t* level = Table_GetData(h, i, "Level");
+        if (level == 0) break;
+
+        CLevelTable* t = new CLevelTable();
+        memset(t, 0, sizeof(*t));
+        t->m_nLevel     = (char)FieldToValue(level);
+        t->m_nTargetExp =       FieldToValue(Table_GetData(h, i, "TargetEXP"));
+        t->m_nNeedExp   =       FieldToValue(Table_GetData(h, i, "NeedEXP"));
+        t->m_nZone      = (char)FieldToValue(Table_GetData(h, i, "Zone"));
+        m_mLevelTable[(int)t->m_nLevel] = t;
+    }
+}
+
+// CLoad::GetLevelTable @0805a87c - row for the level key, or NULL if absent
+// (the binary's map::operator[] also inserts a NULL entry on a miss; the
+// insertion itself has no observable effect). Built lazily on first use.
+CLevelTable* CLoad::GetLevelTable(int nLevel)
+{
+    if (m_mLevelTable.empty())
+        LoadLevelTable();
+    std::map<int, CLevelTable*>::iterator it = m_mLevelTable.find(nLevel);
+    return (it == m_mLevelTable.end()) ? 0 : it->second;
 }
 
 // -----------------------------------------------------------------------------

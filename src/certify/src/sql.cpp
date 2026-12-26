@@ -909,7 +909,7 @@ int CSql::InsertItemField(CMember* pMember, CItem* pItem)
     MYSQL* hDB = Execute(
         "INSERT INTO tb_game_item  (item_seq, member_seq, player_seq, item_state, item_code, "
         "item_equip, item_amount,  item_option0, item_option1, item_option2,item_option3,item_option4, "
-        "item_buydate)  VALUES ('', %d, %d, '1', %d, '%d', %d, %d, %d, %d, %d, %d, now())",
+        "item_buydate)  VALUES (NULL, %d, %d, '1', %d, '%d', %d, %d, %d, %d, %d, %d, now())",
         pMember->m_nMemberSeq, pMember->m_nLastSeq, pItem->m_nCode,
         (int)pItem->m_nEquipKind, (int)pItem->m_nAmount,
         pItem->m_nOptionCode[0], pItem->m_nOptionCode[1], pItem->m_nOptionCode[2],
@@ -933,7 +933,7 @@ int CSql::InsertSaleLog(CMember* pMember, CSale* pSale)
     MYSQL* hDB = Execute(
         "INSERT INTO tb_log_sale_%02d_%02d  (sale_seq, member_seq, player_seq, object_seq, object_code,  "
         "object_kind, buy_kind, sale_kind, sale_price, sale_amount, store_kind, sale_buydate)  "
-        "VALUES ('', %d, %d, %d, %d, '%d', '%d', '%d', %d, %d, '0', now())",
+        "VALUES (NULL, %d, %d, %d, %d, '%d', '%d', '%d', %d, %d, '0', now())",
         cTime.m_nYear - 2000, (int)cTime.m_nQuarter,
         pMember->m_nMemberSeq, pMember->m_nLastSeq, pSale->m_nObjectSeq, pSale->m_nObjectCode,
         (int)pSale->m_nObjectKind, (int)pSale->m_nBuyKind, (int)pSale->m_nSaleKind,

@@ -119,6 +119,8 @@ public:
     int  UpdateCeremonyField(CPlayer* pPlayer);             // @080b66e0
     int  UpdateBuddyField(CPlayer* pPlayer);                // @080b6312
     int  UpdateBlackListField(CPlayer* pPlayer);            // @080b63c8
+    int  GetLevelField(CPlayer* pPlayer);                   // @080b52c0  reload level/exp/faculty/skill
+    int  GetMoneyField(CPlayer* pPlayer);                   // @080b4fc2  reload cash/point/credit
     int  UpdateLevelField(CPlayer* pPlayer);                // @080b6836
     int  UpdateMoneyField(CPlayer* pPlayer);               // @080b689e
     int  UpdateStateField(CPlayer* pPlayer);                // @080b68f6

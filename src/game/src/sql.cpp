@@ -953,7 +953,7 @@ int CSql::UpdateRecordField(CPlayer* pPlayer)
 
     // Lifetime table.
     Execute(
-        "INSERT INTO tb_game_record (record_seq, player_seq, %s) VALUES ('', %d, "
+        "INSERT INTO tb_game_record (record_seq, player_seq, %s) VALUES (NULL, %d, "
         "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d) "
         "ON DUPLICATE KEY UPDATE record_match=record_match+%d, record_win=record_win+%d, "
         "record_draw=record_draw+%d, record_mark=record_mark+%d, record_mvp=record_mvp+%d, "
@@ -972,7 +972,7 @@ int CSql::UpdateRecordField(CPlayer* pPlayer)
     GetDBTime(&cTime);
     CheckSampleTable("tb_game_record", cTime.m_nYear - 2000, (int)cTime.m_nQuarter);
     Execute(
-        "INSERT INTO tb_game_record_%02d_%02d (record_seq, player_seq, %s) VALUES ('', %d, "
+        "INSERT INTO tb_game_record_%02d_%02d (record_seq, player_seq, %s) VALUES (NULL, %d, "
         "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d) "
         "ON DUPLICATE KEY UPDATE record_match=record_match+%d, record_win=record_win+%d, "
         "record_draw=record_draw+%d, record_mark=record_mark+%d, record_mvp=record_mvp+%d, "
@@ -1001,7 +1001,7 @@ int CSql::UpdateRecordField_Weekly(CPlayer* pPlayer)
 
     if (Execute(
         "INSERT INTO tb_game_record_week (record_seq, player_seq, record_date, %s) "
-        "VALUES ('', %d, CURDATE(), %d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d) "
+        "VALUES (NULL, %d, CURDATE(), %d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d) "
         "ON DUPLICATE KEY UPDATE record_match=record_match+%d, record_win=record_win+%d, "
         "record_draw=record_draw+%d, record_mark=record_mark+%d, record_mvp=record_mvp+%d, "
         "record_goal=record_goal+%d, record_allow=record_allow+%d, record_assist=record_assist+%d, "
@@ -1173,6 +1173,48 @@ int CSql::UpdateBlackListField(CPlayer* pPlayer)
 {
     for (size_t i = 0; i < pPlayer->m_vBlackList.size(); ++i) delete pPlayer->m_vBlackList[i];
     pPlayer->m_vBlackList.clear();
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
+// GetLevelField @080b52c0 - reload level/exp/faculty/skill points (the other game
+// servers share the row, so SetLevel refreshes before it adds the match exp).
+// ---------------------------------------------------------------------------
+int CSql::GetLevelField(CPlayer* pPlayer)
+{
+    MY_ROW row;
+    MYSQL_RES* res = Query("SELECT player_level, player_exp, player_faculty, player_skill from tb_game_player WHERE player_seq = %d",
+                           pPlayer->m_nPlayerSeq);
+    if (res == NULL) return -1;
+    if (!FetchRow(res, &row)) { FREE_RESULT(res); row.clear(); return -2; }
+
+    pPlayer->m_cLevel.m_nLevel   = (char)ATOI(row["player_level"]);
+    pPlayer->m_cLevel.m_nExp     = ATOI(row["player_exp"]);
+    pPlayer->m_cLevel.m_nFaculty = (short)ATOI(row["player_faculty"]);
+    pPlayer->m_cLevel.m_nSkill   = (short)ATOI(row["player_skill"]);
+
+    FREE_RESULT(res);
+    row.clear();
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
+// GetMoneyField @080b4fc2 - reload the wallet (cash/point/credit) from tb_game_trio.
+// ---------------------------------------------------------------------------
+int CSql::GetMoneyField(CPlayer* pPlayer)
+{
+    MY_ROW row;
+    MYSQL_RES* res = Query("SELECT trio_cash, trio_point, trio_credit from tb_game_trio WHERE member_seq = %d",
+                           pPlayer->m_nMemberSeq);
+    if (res == NULL) return -1;
+    if (!FetchRow(res, &row)) { FREE_RESULT(res); row.clear(); return -2; }
+
+    pPlayer->m_cMoney.m_nCash   = ATOI(row["trio_cash"]);
+    pPlayer->m_cMoney.m_nPoint  = ATOI(row["trio_point"]);
+    pPlayer->m_cMoney.m_nCredit = ATOI(row["trio_credit"]);
+
+    FREE_RESULT(res);
+    row.clear();
     return 0;
 }
 
@@ -1421,7 +1463,7 @@ int CSql::InsertItemField(int nMemberSeq, int nPlayerSeq, CItem* pItem)
         "INSERT INTO tb_game_item (item_seq, member_seq, player_seq, item_state, item_code, "
         "item_equip, item_amount, item_grade, item_limit, item_price, item_option0, item_option1, "
         "item_option2, item_option3, item_option4, item_buydate, item_random, item_order) "
-        "VALUES ('', %d, %d, '%d', %d, '%d', %d, %d, %d, %d, %d, %d, %d, %d, %d, now(), %d, '%d')",
+        "VALUES (NULL, %d, %d, '%d', %d, '%d', %d, %d, %d, %d, %d, %d, %d, %d, %d, now(), %d, '%d')",
         nMemberSeq, nPlayerSeq, (int)p->m_nState, p->m_nCode, (int)p->m_nEquipKind, (int)p->m_nAmount,
         (int)p->m_nGrade, (int)p->m_nLimit, p->m_nPrice, p->m_nOptionCode[0], p->m_nOptionCode[1],
         p->m_nOptionCode[2], p->m_nOptionCode[3], p->m_nOptionCode[4], p->m_nRandom, (int)p->m_nOrder);
@@ -1445,7 +1487,7 @@ int CSql::InsertMixItem(CPlayer* pPlayer, CCSMixItem1* pMix, CItemMixTable* pTab
     MYSQL* hDB = Execute(
         "INSERT INTO tb_game_item (item_seq, member_seq, player_seq, item_state, item_code, "
         "item_equip, item_amount, item_option0, item_option1, item_option2, item_option3, "
-        "item_option4, item_buydate) VALUES ('', %d, %d, '1', %d, '%d', %d, %d, %d, %d, %d, %d, now())",
+        "item_option4, item_buydate) VALUES (NULL, %d, %d, '1', %d, '%d', %d, %d, %d, %d, %d, %d, now())",
         pPlayer->m_nMemberSeq, pPlayer->m_nPlayerSeq, nCode, 0, nAmount,
         nOpt[0], nOpt[1], nOpt[2], nOpt[3], nOpt[4]);
     if (hDB == NULL) return -2;
@@ -1476,7 +1518,7 @@ int CSql::InsertSkillField(CPlayer* pPlayer, CSkill* pSkill)
 {
     MYSQL* hDB = Execute(
         "INSERT INTO tb_game_skill (skill_seq, member_seq, player_seq, skill_state, skill_code, "
-        "skill_equip, skill_level, skill_buydate) VALUES ('', %d, %d, '1', %d, %d, %d, now())",
+        "skill_equip, skill_level, skill_buydate) VALUES (NULL, %d, %d, '1', %d, %d, %d, now())",
         pPlayer->m_nMemberSeq, pPlayer->m_nPlayerSeq, pSkill->m_nCode,
         (int)pSkill->m_nEquipKind, (int)pSkill->m_nLevel);
     if (hDB == NULL) return -2;
@@ -1492,7 +1534,7 @@ int CSql::InsertGiftField(int nPlayerSeq, int nGifterSeq, int nItemSeq, char* sM
 {
     MYSQL* hDB = Execute(
         "INSERT INTO tb_game_gift (gift_seq, player_seq, gifter_seq, item_seq, gift_msg, "
-        "gift_createdate) VALUES ('', %d, %d, %d, '%s', now())",
+        "gift_createdate) VALUES (NULL, %d, %d, %d, '%s', now())",
         nPlayerSeq, nGifterSeq, nItemSeq, sMsg);
     if (hDB == NULL) return -2;
     return mysql_insert_id(hDB);
@@ -1506,7 +1548,7 @@ int CSql::InsertTrainingField(CPlayer* pPlayer, CTraining* pTraining)
     MYSQL* hDB = Execute(
         "INSERT INTO tb_game_training (training_seq, member_seq, player_seq, training_state, "
         "training_code, training_type, training_level, training_buydate) "
-        "VALUES ('', %d, %d, '1', %d, %d, %d, now())",
+        "VALUES (NULL, %d, %d, '1', %d, %d, %d, now())",
         pPlayer->m_nMemberSeq, pPlayer->m_nPlayerSeq, pTraining->m_nCode,
         (int)pTraining->m_nType, (int)pTraining->m_nLevel);
     if (hDB == NULL) return -1;
@@ -1521,7 +1563,7 @@ int CSql::InsertCeremonyField(CPlayer* pPlayer, CCeremony* pCeremony)
 {
     MYSQL* hDB = Execute(
         "INSERT INTO tb_game_ceremony (ceremony_seq, member_seq, player_seq, ceremony_state, "
-        "ceremony_code, ceremony_equip, ceremony_buydate) VALUES ('', %d, %d, '1', %d, %d, now())",
+        "ceremony_code, ceremony_equip, ceremony_buydate) VALUES (NULL, %d, %d, '1', %d, %d, now())",
         pPlayer->m_nMemberSeq, pPlayer->m_nPlayerSeq, pCeremony->m_nCode,
         (int)pCeremony->m_nEquipKind);
     if (hDB == NULL) return -2;
@@ -1543,7 +1585,7 @@ int CSql::InsertSaleLog(CPlayer* pPlayer, CSale* pSale)
     MYSQL* hDB = Execute(
         "INSERT INTO tb_log_sale_%02d_%02d (sale_seq, member_seq, player_seq, object_seq, "
         "object_code, object_kind, buy_kind, sale_kind, sale_price, sale_amount, store_kind, "
-        "sale_buydate) VALUES ('', %d, %d, %d, %d, '%d', '%d', '%d', %d, %d, '0', now())",
+        "sale_buydate) VALUES (NULL, %d, %d, %d, %d, '%d', '%d', '%d', %d, %d, '0', now())",
         cTime.m_nYear - 2000, (int)cTime.m_nQuarter,
         pPlayer->m_nMemberSeq, pPlayer->m_nPlayerSeq, pSale->m_nObjectSeq, pSale->m_nObjectCode,
         (int)pSale->m_nObjectKind, (int)pSale->m_nBuyKind, (int)pSale->m_nSaleKind,

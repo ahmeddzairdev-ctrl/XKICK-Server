@@ -289,7 +289,18 @@ public:
     void EnableAutoPilot(bool bEnable);
     void JusticeAndPunishment();                     // cardbot-mode leave penalty
     void SetRecord(class CCSGameResult* pResult);    // apply match record
-    void SetLevel(class CCSGameResult* pResult);     // apply exp/level
+    void SetLevel(class CCSGameResult* pResult);     // @08089d02 apply exp/level (reward.cpp)
+    // ---- match-reward chain + quest granters (reward.cpp, from XKICK_Game1) ----
+    bool IsTransJob(int nKind);                      // @08090c18 job-change gate (1: lv>9, 2: lv>19)
+    void GetConsumeItem(int* pExpPercent, int* pPointPercent);              // @0808981a
+    int  GetPointRoomResult(class CCSGameResult* pResult) const;            // @0808af98
+    void GetMissionPoint(class CCSGameResult* pResult, class CEachResult* pEach,
+                         int* pExp, int* pPoint);                            // @0808aab0
+    int  RewardCard(int nCode, char nBuyKind);                              // @080900f4
+    int  RewardItem(int nCode, int nAmount, char nBuyKind);                 // @0808d792
+    int  RewardSkill(int nCode, int nBuyKind);                              // @0808e8a8
+    int  RewardTraining(int nCode, int nBuyKind);                           // @0808f1ae
+    int  RewardCeremony(int nCode, int nBuyKind);                           // @0808fcc2
     void SetConsume(class CCSGameResult* pResult);   // apply consumables
 };
 #pragma pack(pop)

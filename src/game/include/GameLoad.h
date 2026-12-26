@@ -35,6 +35,19 @@ public:
     int  m_nStartTime;    // 0x8
     int  m_nEndTime;      // 0xc
 };
+// Level/exp row (Table_Level.csv), 16 bytes. Layout from the binary's
+// CLevelTable: Level byte @0x00 (map key is the sign-extended byte),
+// cumulative TargetEXP @0x04, NeedEXP @0x08, Zone @0x0c.
+class CLevelTable {
+public:
+    char m_nLevel;      // 0x00  "Level"
+    char m_pad01[3];
+    int  m_nTargetExp;  // 0x04  "TargetEXP" (cumulative)
+    int  m_nNeedExp;    // 0x08  "NeedEXP"
+    char m_nZone;       // 0x0c  "Zone"
+    char m_pad0d[3];
+};
+
 // Item-mix recipe table row (Table_Item_Mix), 116 bytes. Layout verified against
 // XKICK_Game1 CItemMixTable; natural alignment (not packed) reproduces the binary
 // offsets - the int[5] arrays land 4-aligned after the char fields.
@@ -137,6 +150,9 @@ public:
     // ---- enchant cost table (row index -> CEnchantTable); from Table_Enchant.csv ----
     std::map<int, CEnchantTable*> m_mEnchantTable;
 
+    // ---- level/exp table ((sign-extended level byte -> CLevelTable)); Table_Level.csv ----
+    std::map<int, CLevelTable*> m_mLevelTable;
+
     // ---- random-situation table (cumulative-ratio key -> row); Table_Situation.csv ----
     std::map<int, CSituationTable*> m_cSituationArray;
 
@@ -185,6 +201,10 @@ public:
     // ---- enchant cost table (fully reconstructed: Table_Enchant.csv has data) ----
     void               LoadEnchantTable();                          // CLoad::LoadItemEnchantTable @08052e0e
     CEnchantTable*     GetEnchantTable(int nType, int nLimit);      // @080532ea
+
+    // ---- level/exp table (fully reconstructed: Table_Level.csv) ----
+    void          LoadLevelTable();                    // CLoad::LoadLevelTable @0804f3f8
+    CLevelTable*  GetLevelTable(int nLevel);           // CLoad::GetLevelTable @0805a87c
 
     // ---- random-situation table (fully reconstructed: Table_Situation.csv) ----
     void               LoadSituationTable();                        // @080556ba

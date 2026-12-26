@@ -339,12 +339,23 @@ void PacketTCPPing(CPlayer* pPlayer, CHeadPacket* pPacket)
     }
 }
 
-// PacketPingSpeed / PacketSaveSpeed @ CM_PING_SPEED/CM_SAVE_SPEED - latency probes.
-void PacketPingSpeed(CPlayer* pPlayer, CHeadPacket* pPacket)
+// PacketPingSpeed @080753ec - latency probe.  The binary does NOT echo the request: it
+// answers with a fresh CSCPingSpeed (1-byte body, result = 0).  The client's reply
+// handler (FUN_004c8aa0) only accepts result == 0 to take the latency sample; the
+// request body it sent is uninitialised stack, so echoing it back yields a random
+// result byte and an error popup.
+class CSCPingSpeed : public CHeadPacket
+{ public:
+    char m_nResponse;
+    CSCPingSpeed() : CHeadPacket(CM_PING_SPEED) { m_nBodySize = 1; }
+};
+
+void PacketPingSpeed(CPlayer* pPlayer, CHeadPacket* /*pPacket*/)
 {
-    // echo the ping-speed packet straight back to the client (latency measure).
-    if (pPlayer != 0 && pPacket != 0)
-        SendPlayer(pPlayer, pPacket, 0);
+    if (pPlayer == 0) return;
+    CSCPingSpeed cOut;
+    cOut.m_nResponse = 0;
+    SendPlayer(pPlayer, &cOut, (int)cOut.m_nResponse);
 }
 
 void PacketSaveSpeed(CPlayer* /*pPlayer*/, CHeadPacket* /*pPacket*/)
@@ -352,46 +363,116 @@ void PacketSaveSpeed(CPlayer* /*pPlayer*/, CHeadPacket* /*pPacket*/)
     // store the client-reported round-trip; no reply (working field updated by Net).
 }
 
-// PacketSendMessage @0807dca6 - chat / whisper / admin command.
+// ProcessCommand @0807d1de - GM chat commands (#DELROOM #EXIT #HELP #HOST #INIT #OUT
+// #RELOADTABLE #TEST and $PING in the binary).  NOT reconstructed: several of them shut
+// the server down or shell out, so they are left for an explicit decision.  Returning -2
+// is the binary's own "unknown command" result, which keeps the message from being
+// broadcast as chat exactly like the original does for GM accounts.
+static int ProcessCommand(CPlayer* /*pPlayer*/, char* /*sCommand*/)
+{
+    return -2;
+}
+
+// PacketSendMessage @0807dca6 - chat / whisper / GM command.
+//   incoming:  chatKind@+0x0c  toName@+0x0d  message@+0x1c
+//   outgoing:  CSCSendMessage (body 142): seq, response, kind, fromName[15], message[121]
+//   responses: -1 not in a room, -2 whisper target not found, -3 muted (message = seconds
+//              left), -4 target refuses whispers.  Chat kinds 4..7 and > 8 are ignored.
 void PacketSendMessage(CPlayer* pPlayer, CHeadPacket* pPacket)
 {
     CCSSendMessage* pIn = (CCSSendMessage*)pPacket;
-    char nChatKind = pIn->m_nChatKind;
-    char* sToName  = pIn->m_sToName;
-    char* sMessage = pIn->m_sMessage;
 
     CSCSendMessage cOut;
+    memset(cOut.m_sFromName, 0, sizeof(cOut.m_sFromName));
+    memset(cOut.m_sMessage,  0, sizeof(cOut.m_sMessage));
     cOut.m_nPlayerSeq = pPlayer->m_nPlayerSeq;
-    cOut.m_nChatKind  = nChatKind;
-    memcpy(cOut.m_sFromName, pPlayer->m_sName, PLAYER_NAME_SIZE);
-    memset(cOut.m_sMessage, 0, MESSAGE_SIZE);
-    StrCopyN(cOut.m_sMessage, sMessage, MESSAGE_SIZE - 1);
     cOut.m_nResponse  = 0;
-    cOut.m_nBodySize  = 4 + 1 + 1 + PLAYER_NAME_SIZE + MESSAGE_SIZE;
+    cOut.m_nChatKind  = 0;
+
+    // ---- GM command: '#' or '$' from an operator (m_nOperation > 1) ----------------
+    if ((pIn->m_sMessage[0] == '#' || pIn->m_sMessage[0] == '$') && pPlayer->m_nOperation > 1)
+    {
+        cOut.m_nResponse = 0;
+        cOut.m_nChatKind = 6;                                   // system message
+        snprintf(cOut.m_sMessage, 0x79, "SERVER> %s", pIn->m_sMessage);
+        SendPlayer(pPlayer, &cOut, (int)cOut.m_nResponse);
+
+        int nRet = ProcessCommand(pPlayer, pIn->m_sMessage);
+        if (nRet == 0)        snprintf(cOut.m_sMessage, 0x79, "Success! (%d)", nRet);
+        else if (nRet == -2)  snprintf(cOut.m_sMessage, 0x79, "Unknown Command! (%d)", nRet);
+        else if (nRet < 0)    snprintf(cOut.m_sMessage, 0x79, "Fail! (%d)", nRet);
+        else if (nRet > 100)  snprintf(cOut.m_sMessage, 0x79, "Update Complete! (Rev.%d)", nRet);
+        else                  snprintf(cOut.m_sMessage, 0x79, "Change! (%d)", nRet);
+        snprintf(cOut.m_sFromName, 0xf, "SERVER");
+        if (nRet != -3)
+            SendPlayer(pPlayer, &cOut, (int)cOut.m_nResponse);
+        return;
+    }
 
     CRoom* pRoom = pPlayer->m_pRoom;
-    if (pRoom == 0) { cOut.m_nResponse = -1; SendPlayer(pPlayer, &cOut, -1); return; }
+    if (pRoom == 0)
+    {
+        cOut.m_nResponse = -1;
+        SendPlayer(pPlayer, &cOut, (int)cOut.m_nResponse);
+        return;
+    }
 
-    switch (nChatKind)
+    // ---- muted (not applied to operators) ------------------------------------------
+    int nNow = (int)time(0);
+    if (pPlayer->m_nShutupDate > nNow && pPlayer->m_nOperation <= 1)
     {
-    case 0: case 1: case 8:
-        pRoom->SendRoom(&cOut, 0);
-        break;
-    case 2:   // team chat
-        pRoom->SendTeam(&cOut, 0, pPlayer);
-        break;
-    case 3:   // whisper
+        cOut.m_nResponse = -3;
+        snprintf(cOut.m_sMessage, 0x79, "%d", pPlayer->m_nShutupDate - nNow);
+        SendPlayer(pPlayer, &cOut, (int)cOut.m_nResponse);
+        return;
+    }
+
+    switch ((unsigned char)pIn->m_nChatKind)
     {
-        CPlayer* pTo = GetPlayerPointerPc(sToName);
-        if (pTo == 0)      { cOut.m_nResponse = -2; }
-        else if (pTo->IsBlocked(pPlayer->m_nPlayerSeq)) { cOut.m_nResponse = -4; }
-        else               { SendPlayer(pTo, &cOut, 0); }
-        SendPlayer(pPlayer, &cOut, cOut.m_nResponse);
+    case 0: case 1: case 8:                                     // room chat (kind echoed)
+        cOut.m_nChatKind = pIn->m_nChatKind;
+        snprintf(cOut.m_sFromName, 0xf, "%s", pPlayer->m_sName);
+        snprintf(cOut.m_sMessage, 0x79, "%s", pIn->m_sMessage);
+        cOut.m_nResponse = 0;
+        pRoom->SendRoom(&cOut, (int)cOut.m_nResponse);
+        break;
+
+    case 2:                                                     // team chat
+        cOut.m_nChatKind = 2;
+        snprintf(cOut.m_sFromName, 0xf, "%s", pPlayer->m_sName);
+        snprintf(cOut.m_sMessage, 0x79, "%s", pIn->m_sMessage);
+        cOut.m_nResponse = 0;
+        pRoom->SendTeam(&cOut, (int)cOut.m_nResponse, pPlayer);
+        break;
+
+    case 3:                                                     // whisper
+    {
+        CPlayer* pTo = GetPlayerPointerPc(pIn->m_sToName);
+        if (pTo == 0)
+        {
+            cOut.m_nResponse = -2;
+            SendPlayer(pPlayer, &cOut, (int)cOut.m_nResponse);
+            break;
+        }
+        // the target's "refuse whispers" setting (m_cSetting.m_nWhisper, +0x66)
+        if (pTo->m_cSetting.m_nWhisper == 1 && pPlayer->m_nOperation <= 1)
+        {
+            cOut.m_nResponse = -4;
+            SendPlayer(pPlayer, &cOut, (int)cOut.m_nResponse);
+            break;
+        }
+        snprintf(cOut.m_sMessage, 0x79, "%s", pIn->m_sMessage);
+        cOut.m_nResponse = 0;
+        cOut.m_nChatKind = 3;                                   // echo to the sender, target's name
+        snprintf(cOut.m_sFromName, 0xf, "%s", pTo->m_sName);
+        SendPlayer(pPlayer, &cOut, (int)cOut.m_nResponse);
+        cOut.m_nChatKind = 4;                                   // delivery to the target, sender's name
+        snprintf(cOut.m_sFromName, 0xf, "%s", pPlayer->m_sName);
+        SendPlayer(pTo, &cOut, (int)cOut.m_nResponse);
         break;
     }
-    default:
-        cOut.m_nResponse = -1;
-        SendPlayer(pPlayer, &cOut, -1);
+
+    default:                                                    // kinds 4..7, > 8: ignored
         break;
     }
 }

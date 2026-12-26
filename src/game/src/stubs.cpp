@@ -3,9 +3,8 @@
 //
 // FINAL stub-reconstruction pass (player-lifecycle / social / faculty / spine).
 // Everything below is now a real reconstruction of the unstripped XKICK_Game1
-// ELF, EXCEPT two documented safe-partials that depend on data-load modules not
+// ELF, EXCEPT one documented safe-partial that depends on a data-load module not
 // yet reconstructed in the portable CLoad:
-//   * CPlayer::CheckLevelUp  -- needs the level/exp CSV table (no CLoad::GetLevelTable).
 //   * CPlayer::SetLevel      -- the reward economy (event/mission/consumable/transjob
 //                              multipliers + float-constant table) is deferred; the
 //                              base-point award + persist path is reconstructed.
@@ -319,15 +318,34 @@ int CPlayer::RaiseFaculty(CFaculty* pDelta)
     return 0;
 }
 
-// CheckLevelUp @0808b190 - DOCUMENTED PARTIAL.  The binary promotes one level when
-// m_cLevel.m_nExp >= CLoad::GetLevelTable(level+1).exp, grants +2 (+1 every 10th) faculty
-// points and recomputes the base faculty.  The portable CLoad does not expose a
-// level/exp table (no GetLevelTable), so the exp threshold cannot be evaluated ->
-// no promotion is performed.  Reconstruct fully once the level CSV table is loaded.
+// CheckLevelUp @0808b190 - promote ONE level when exp reaches the next level's
+// cumulative TargetEXP. Grants +2 faculty points (+1 more at multiples of 10),
+// zeroes the 25 base-faculty bytes (InitFaculty), recomputes the base faculty
+// (InitBaseFaculty) and adds its clamped overflow to the faculty points.
+// No DB writes, packets or RNG here; callers persist/notify afterwards.
 int CPlayer::CheckLevelUp()
 {
-    if (m_cLevel.m_nLevel + 1 >= 0x33) return 0;     // already at/above max level (50)
-    return 0;                               // level table unavailable -> no level-up
+    int nNext = m_cLevel.m_nLevel + 1;
+    if (nNext > 0x32) return 0;             // at/above max level (50): silent, no lookup
+
+    CLevelTable* t = g_Load.GetLevelTable(nNext);
+    if (t == 0)
+    {
+        CLogManager log("player.cpp", 0x709, 0, this, "Level Table Pointer is NULL\n");
+        log.LogOut();
+        return 0;
+    }
+    if (m_cLevel.m_nExp < t->m_nTargetExp) return 0;
+
+    m_cLevel.m_nLevel   = (short)nNext;
+    m_cLevel.m_nFaculty = (short)(m_cLevel.m_nFaculty + 2);
+    if (nNext % 10 == 0)
+        m_cLevel.m_nFaculty = (short)(m_cLevel.m_nFaculty + 1);
+
+    InitFaculty(&m_cBaseFaculty);
+    int nOverflow = InitBaseFaculty();
+    m_cLevel.m_nFaculty = (short)(m_cLevel.m_nFaculty + nOverflow);
+    return 1;
 }
 
 // SetRecord @08089a28 - accumulate this match into the weekly record block
@@ -370,53 +388,7 @@ void CPlayer::SetRecord(CCSGameResult* pResult)
     m_cCurrentRecord.m_nRecord[18] += slot->m_nResult[16];
 }
 
-// SetLevel @08089d02 - DOCUMENTED PARTIAL.  The binary computes exp/point from a
-// faculty-weighted base, then layers event/mission/consumable/transjob multipliers
-// (float-constant table + several unreconstructed CPlayer helpers).  Those bonus
-// stages are deferred; the slot's base mission-point is awarded as exp + point and
-// the level/money persist + level-up check path is reconstructed faithfully.
-void CPlayer::SetLevel(CCSGameResult* pResult)
-{
-    if (m_pRoom == 0) return;
-
-    CEachResult* slot = 0;
-    for (int i = 0; i < 12; ++i)
-    {
-        int s = pResult->m_cEachResult[i].m_nPlayerSeq;
-        if (s == m_nPlayerSeq) { slot = &pResult->m_cEachResult[i]; break; }
-        if (s == 0) break;
-    }
-    if (slot == 0) return;
-
-    short result = (m_nTeam == 1) ? pResult->m_cHomeResult.m_nResult[0]
-                                  : pResult->m_cAwayResult.m_nResult[0];
-    if (result == 0) return;
-
-    // clear the slot's per-result output block (flags m_nIsMvp..m_nIsLevelUp, exp/point)
-    slot->m_nIsMvp = slot->m_nIsExpItem = slot->m_nIsPointItem = slot->m_nIsGoldenTime =
-        slot->m_nIsNumber = slot->m_nIsEvent = slot->m_nIsLevelUp = 0;
-    slot->m_nExp   = 0;
-    slot->m_nPoint = 0;
-
-    int nBase = slot->m_cPlayerResult.m_nResult[17];
-    if (nBase < 0) nBase = 0;
-    int nExp = nBase, nPoint = nBase;
-
-    if (pResult->m_nMvpSeq == m_nPlayerSeq) slot->m_nIsMvp = 1;   // mvp
-
-    m_cLevel.m_nExp           += nExp;
-    m_cMoney.m_nPoint += nPoint;
-    if (m_cMoney.m_nPoint < 0) m_cMoney.m_nPoint = 0;
-    slot->m_nExp   = nExp;
-    slot->m_nPoint = nPoint;
-
-    slot->m_nIsLevelUp = CheckLevelUp() ? 1 : 0;
-    slot->m_nLevel     = (short)m_cLevel.m_nLevel;
-    slot->m_nPlayCount = m_nPlayCount;          // +0x518
-
-    g_Sql.UpdateLevelField(this);
-    g_Sql.UpdateMoneyField(this);
-}
+// SetLevel @08089d02 - full reconstruction lives in reward.cpp.
 
 // SetConsume @0808a636 - decrement limited/consumable items one charge per match;
 // when a charge hits 0 the item is emptied, wear/options are refreshed and the

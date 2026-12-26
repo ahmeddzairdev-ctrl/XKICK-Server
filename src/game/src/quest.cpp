@@ -41,14 +41,12 @@ int  CPlayer_PutMoneyData(CPlayer*);              // stubs.cpp (money commit)
 // that module is reconstructed; UpdateLevelField below still persists the exp.
 static void CPlayer_CheckLevelUp(CPlayer* p) { if (p) p->CheckLevelUp(); }
 
-// quest object-reward granters. PARTIAL: these belong to the item/skill/ceremony/
-// training modules (CPlayer::Reward{Item,Skill,Ceremony,Training}); reconstructed
-// here as documented stubs so the money/exp reward path is fully live. They depend
-// on the not-yet-rebuilt item/skill granters (GetItemTable/InsertItemField/...).
-static void CPlayer_RewardItem    (CPlayer*, int /*code*/, int /*amount*/, char /*kind*/) {}
-static void CPlayer_RewardSkill   (CPlayer*, int /*code*/, char /*kind*/) {}
-static void CPlayer_RewardCeremony(CPlayer*, int /*code*/, char /*kind*/) {}
-static void CPlayer_RewardTraining(CPlayer*, int /*code*/, char /*kind*/) {}
+// quest object-reward granters: CPlayer::Reward{Item,Skill,Ceremony,Training}
+// (reward.cpp, reconstructed from XKICK_Game1).
+static void CPlayer_RewardItem    (CPlayer* p, int code, int amount, char kind) { if (p) p->RewardItem(code, amount, kind); }
+static void CPlayer_RewardSkill   (CPlayer* p, int code, char kind) { if (p) p->RewardSkill(code, (int)kind); }
+static void CPlayer_RewardCeremony(CPlayer* p, int code, char kind) { if (p) p->RewardCeremony(code, (int)kind); }
+static void CPlayer_RewardTraining(CPlayer* p, int code, char kind) { if (p) p->RewardTraining(code, (int)kind); }
 
 // =============================================================================
 // Quest table (CSV) helpers -- Table_Quest.csv by record index + column.
