@@ -34,7 +34,7 @@ static void StripWhitespace(char* line)
     int i = 0;
     while (line[i] != '\0')
     {
-        if (line[i] == ' ' || line[i] == '\t' || line[i] == '\n')
+        if (line[i] == ' ' || line[i] == '\t' || line[i] == '\n' || line[i] == '\r')
         {
             if (i > 100) break;
             snprintf(line + i, 100, "%s", line + i + 1);
